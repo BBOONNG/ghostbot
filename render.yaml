@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: ghost-soul-guide
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app --workers 2 --threads 4 --timeout 60
+    envVars:
+      - key: DISCORD_TOKEN
+        sync: false
+      - key: GUIDE_CHANNEL_ID
+        value: "1577351701076385972"
