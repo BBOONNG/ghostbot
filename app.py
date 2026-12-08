@@ -24,6 +24,7 @@ QUESTION_GROUPS = {
     '동료': ('동료','동료세팅','동료소환'), '스탯': ('스탯','능력치','옵션')
 }
 URL_RE = re.compile(r'https?://[^\s<>\]\)]+', re.I)
+GUIDE_POST_URL = re.compile(r'https://game\.naver\.com/lounge/GhostSoulAFK/board/detail/\d+/?')
 STOP = {'어떤','뭐가','뭐','어떻게','좋아요','좋은','추천','해주세요','알려주세요','있나요','할까요','하는','해야','하나요','인데','저는','지금','관련','공략','정보','좀','제일','가장','싶어요'}
 
 class UpstreamError(Exception): pass
@@ -52,14 +53,30 @@ def fetch_messages():
     _cache.update(at=now, messages=messages[:1000])
     return _cache['messages']
 
+def guide_card(m):
+    if m.get('webhook_id') or not m.get('author', {}).get('bot'):
+        return None
+    return next(
+        (embed for embed in m.get('embeds', [])
+         if (embed.get('title') or '').strip()
+         and embed.get('description') == '네이버 라운지 · 공략 & 팁'
+         and GUIDE_POST_URL.fullmatch(embed.get('url') or '')),
+        None,
+    )
+
 def content_of(m):
+    card = guide_card(m)
+    if card:
+        title = ' '.join(card['title'].split())
+        return title, title
     content = m.get('content') or ''
     desc = ' '.join(URL_RE.sub('', content).split()).strip(' -|:')
     files = [a.get('filename','') for a in m.get('attachments',[])]
     return desc, ' '.join([desc, *files]).strip()
 
 def eligible(m):
-    if m.get('author',{}).get('bot') or m.get('webhook_id'): return False
+    if m.get('webhook_id'): return False
+    if m.get('author', {}).get('bot') and not guide_card(m): return False
     if m.get('type',0) not in (0,19): return False
     desc, text = content_of(m)
     if ('채팅 금지' in desc or '잡담 금지' in desc) and ('공유' in desc or '작성' in desc): return False
@@ -84,6 +101,9 @@ def serialize(m):
     desc, _ = content_of(m)
     tags = [c for c in CATEGORIES if matches(m,c)] or ['기타 팁']
     direct = next((u for u in URL_RE.findall(m.get('content') or '') if '/board/detail/' in u and len(u)<=300 and not any(c in u for c in '[]()')), None)
+    card = guide_card(m)
+    if card:
+        direct = card['url']
     created = m.get('timestamp') or ''
     try: created = datetime.fromisoformat(created.replace('Z','+00:00')).astimezone(KST).strftime('%Y-%m-%d %H:%M')
     except Exception: pass
